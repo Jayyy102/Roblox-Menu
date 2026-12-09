@@ -4820,6 +4820,20 @@ local function drawNotifications()
 end
 
 local WM = { at = 0, lines = nil, w = 0 }
+
+local function pingValue()
+    local ok, v = pcall(function()
+        local item = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]
+        return item and item:GetValueString()
+    end)
+    if ok and type(v) == "string" then
+        local n = v:match("(%d+)")
+        if n then return n .. "ms" end
+        return v
+    end
+    return "?ms"
+end
+
 local function drawWatermark()
     if not (Library.UI.Initialized and Library.UI.Watermark) then return end
     local t = now()
@@ -4844,6 +4858,9 @@ local function drawWatermark()
                     { t = a, c = C.t208 }, { t = b, c = T.acc }, { t = "  ", c = C.t208 },
                     { t = tostring(UI.fps), c = T.acc },
                     { t = (Library.UI.WatermarkClock == false) and " FPS" or " FPS  ", c = C.t208 },
+                    { t = "| ", c = C.t208 },
+                    { t = pingValue(), c = T.acc },
+                    { t = " ping", c = C.t208 },
                     { t = (Library.UI.WatermarkClock == false) and "" or os.date("%X"), c = C.t208 },
                 },
             }
