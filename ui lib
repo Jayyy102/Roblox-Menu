@@ -4821,12 +4821,75 @@ end
 
 local WM = { at = 0, lines = nil, w = 0 }
 
+-- cached system stats (refreshed every 2s so we're not spawning processes per frame)
+local Sys = { cpu = nil, gpu = nil, at = 0 }
+
+local function readSysStats()
+    local t = now()
+    if t - Sys.at < 2 then return end
+    Sys.at = t
+
+    -- CPU: Windows wmic, fallback to /proc/stat on unix
+    do
+        local ok, out = pcall(function()
+            local h = io.popen('wmic cpu get loadpercentage /value 2>nul')
+            if not h then return nil end
+            local s = h:read("*a"); h:close()
+            return s
+        end)
+        if ok and type(out) == "string" then
+            local n = tonumber(out:match("LoadPercentage=(%d+)"))
+            if n then Sys.cpu = n end
+        else
+            local ok2, out2 = pcall(function()
+                local f = io.open("/proc/stat", "r")
+                if not f then return nil end
+                local s = f:read("*l"); f:close()
+                return s
+            end)
+            if ok2 and type(out2) == "string" then
+                -- crude: parse first line, compare to previous total -> % busy
+                local v = {}
+                for n in out2:gmatch("%d+") do v[#v+1] = tonumber(n) end
+                if #v >= 4 then
+                    local idle = v[4]
+                    local total = 0
+                    for _, x in ipairs(v) do total = total + x end
+                    local prev = Sys._prev
+                    if prev then
+                        local dIdle = idle - prev.idle
+                        local dTot  = total - prev.total
+                        if dTot > 0 then Sys.cpu = math.floor(100 - (dIdle / dTot) * 100 + 0.5) end
+                    end
+                    Sys._prev = { idle = idle, total = total }
+                end
+            end
+        end
+    end
+
+    -- GPU: Windows only, via wmic path win32_VideoController
+    do
+        local ok, out = pcall(function()
+            local h = io.popen('wmic path win32_VideoController get LoadPercentage /value 2>nul')
+            if not h then return nil end
+            local s = h:read("*a"); h:close()
+            return s
+        end)
+        if ok and type(out) == "string" then
+            local n = tonumber(out:match("LoadPercentage=(%d+)"))
+            if n then Sys.gpu = n end
+        end
+    end
+end
+
 local function pingValue()
     local ok, v = pcall(function()
-        local item = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]
+        local stats = game:GetService("Stats")
+        local item = stats.Network.ServerStatsItem["Data Ping"]
         return item and item:GetValueString()
     end)
     if ok and type(v) == "string" then
+        -- "68 ms" -> "68"
         local n = v:match("(%d+)")
         if n then return n .. "ms" end
         return v
@@ -4841,9 +4904,12 @@ local function drawWatermark()
         WM.at = t
         WM.acc = T.acc
         WM.custom = Library.UI.WatermarkText
+
         if WM.custom then
             WM.lines = parseRich(WM.custom, C.t208)
         else
+            readSysStats()
+
             local name = tostring(Library.UI.Name or "gamesense")
             local a, b = name, ""
             local split = tonumber(Library.UI.NameSplit)
@@ -4853,15 +4919,35 @@ local function drawWatermark()
             elseif #name > 5 then
                 a, b = sub(name, 1, #name - 5), sub(name, #name - 4)
             end
+
+            local cpuText = Sys.cpu and (Sys.cpu .. "%") or "--%"
+            local gpuText = Sys.gpu and (Sys.gpu .. "%") or "--%"
+            local timeText = os.date("%H:%M:%S")
+
             WM.lines = {
                 {
-                    { t = a, c = C.t208 }, { t = b, c = T.acc }, { t = "  ", c = C.t208 },
+                    { t = a, c = C.t208 },
+                    { t = b, c = T.acc },
+                    { t = "  ", c = C.t208 },
+
+                    -- FPS
                     { t = tostring(UI.fps), c = T.acc },
                     { t = (Library.UI.WatermarkClock == false) and " FPS" or " FPS  ", c = C.t208 },
+
+                    -- Ping
                     { t = "| ", c = C.t208 },
                     { t = pingValue(), c = T.acc },
-                    { t = " ping", c = C.t208 },
-                    { t = (Library.UI.WatermarkClock == false) and "" or os.date("%X"), c = C.t208 },
+
+                    -- CPU
+                    { t = "  CPU ", c = C.t208 },
+                    { t = cpuText, c = T.acc },
+
+                    -- GPU
+                    { t = "  GPU ", c = C.t208 },
+                    { t = gpuText, c = T.acc },
+
+                    -- PC clock (only when WatermarkClock is on, or always if you want)
+                    { t = (Library.UI.WatermarkClock == false) and "" or ("  " .. timeText), c = C.t208 },
                 },
             }
             local n = 0
@@ -4870,6 +4956,7 @@ local function drawWatermark()
         end
         WM.w = WM.lines.w + 44
     end
+
     local x, y = UI.vw - WM.w - 5, 5
     softBar(x, y, WM.w, 20, 1, "nb_wm")
     drawRich(WM.lines, x + 22, y + 4, 1, true)
