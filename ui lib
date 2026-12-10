@@ -4924,30 +4924,24 @@ local function drawWatermark()
             local gpuText = Sys.gpu and (Sys.gpu .. "%") or "--%"
             local timeText = os.date("%H:%M:%S")
 
+            local pingValue = "?ms"
+            local okPing, pingStr = pcall(function()
+                return game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValueString()
+            end)
+            if okPing and type(pingStr) == "string" then
+                local n = pingStr:match("(%d+)")
+                if n then pingValue = n .. "ms" end
+            end
+
             WM.lines = {
                 {
-                    { t = a, c = C.t208 },
-                    { t = b, c = T.acc },
-                    { t = "  ", c = C.t208 },
-
-                    -- FPS
+                    { t = a, c = C.t208 }, { t = b, c = T.acc }, { t = "  ", c = C.t208 },
                     { t = tostring(UI.fps), c = T.acc },
                     { t = (Library.UI.WatermarkClock == false) and " FPS" or " FPS  ", c = C.t208 },
-
-                    -- Ping
-                    { t = " ", c = C.t208 },
-                    { t = pingValue(), c = T.acc },
-
-                    -- CPU
-                    { t = "  CPU ", c = C.t208 },
-                    { t = cpuText, c = T.acc },
-
-                    -- GPU
-                    { t = "  GPU ", c = C.t208 },
-                    { t = gpuText, c = T.acc },
-
-                    -- PC clock (only when WatermarkClock is on, or always if you want)
-                    { t = (Library.UI.WatermarkClock == false) and "" or ("  " .. timeText), c = C.t208 },
+                    { t = "| ", c = C.t208 },
+                    { t = pingValue, c = T.acc },
+                    { t = " ping", c = C.t208 },
+                    { t = (Library.UI.WatermarkClock == false) and "" or ("  " .. os.date("%X")), c = C.t208 },
                 },
             }
             local n = 0
