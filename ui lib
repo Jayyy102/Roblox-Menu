@@ -4935,7 +4935,7 @@ local function drawWatermark()
                     { t = (Library.UI.WatermarkClock == false) and " FPS" or " FPS  ", c = C.t208 },
 
                     -- Ping
-                    { t = "| ", c = C.t208 },
+                    { t = "  ", c = C.t208 },
                     { t = pingValue(), c = T.acc },
 
                     -- CPU
